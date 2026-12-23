@@ -1,0 +1,76 @@
+# One post a day to @f2bconnect, in the evening (IST). Runs by itself only when the repository
+# variable INSTAGRAM_LIVE is "yes". See README.md.
+name: instagram
+
+on:
+  schedule:
+    # GitHub often starts scheduled runs late, so there are several; only the first one that
+    # finds no post for the day makes one.
+    - cron: "7 11,12,13,14 * * *"  # 16:37, 17:37, 18:37, 19:37 IST
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "check = test the token and make today's post without posting. post = post it now."
+        type: choice
+        options: [check, post]
+        default: check
+
+permissions:
+  contents: write
+
+concurrency:
+  group: instagram
+
+jobs:
+  post:
+    if: github.event_name == 'workflow_dispatch' || vars.INSTAGRAM_LIVE == 'yes'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      TZ: Asia/Kolkata
+      INSTAGRAM_TOKEN: ${{ secrets.INSTAGRAM_TOKEN }}
+      F2B_READ_KEY: ${{ secrets.F2B_READ_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install --quiet pillow
+      - run: python -m unittest -q test_content
+
+      - name: Choose and make the post
+        id: make
+        env:
+          MODE: ${{ inputs.mode || 'post' }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          # A run that GitHub started after midnight must not use up the next day's post.
+          if [[ $EVENT == schedule && $(date +%H%M) < 1600 ]]; then echo "Too late for the evening post."; exit; fi
+          if [[ $MODE == check ]]; then python post.py check; else python post.py prepare; fi
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: post
+          path: out
+          if-no-files-found: ignore
+
+      # Instagram fetches the picture from a public address. The branch holds only the latest
+      # picture (it is overwritten), so the repository does not grow.
+      - name: Post the picture
+        if: steps.make.outputs.post == 'image'
+        run: |
+          dir=$(mktemp -d)
+          cp out/post.jpg "$dir/"
+          git -C "$dir" init -q -b instagram-image
+          git -C "$dir" add .
+          git -C "$dir" -c user.name=f2b-bot -c user.email=f2b-bot@users.noreply.github.com commit -qm "$(date +%F)"
+          auth=$(git config --get http.https://github.com/.extraheader)
+          git -C "$dir" -c "http.https://github.com/.extraheader=$auth" push -qf "https://github.com/$GITHUB_REPOSITORY" instagram-image
+          url="https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$(git -C "$dir" rev-parse HEAD)/post.jpg"
+          for i in 1 2 3 4 5 6; do curl -sfo /dev/null "$url" && break; sleep 10; done
+          python post.py publish "$url"
+
+      - name: Post the video as a Reel
+        if: steps.make.outputs.post == 'video'
+        run: python post.py publish
