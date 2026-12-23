@@ -1,16 +1,16 @@
-# One post a day to @f2bconnect, in the evening (IST). Runs by itself only when the repository
+# Three picture posts a day to @f2bconnect, morning, midday and evening (IST), and a Reel on Saturday. Runs by itself only when the repository
 # variable INSTAGRAM_LIVE is "yes". See README.md.
 name: instagram
 
 on:
   schedule:
-    # GitHub often starts scheduled runs late, so there are several; only the first one that
-    # finds no post for the day makes one.
-    - cron: "7 11,12,13,14 * * *"  # 16:37, 17:37, 18:37, 19:37 IST
+    # GitHub often starts scheduled runs late or skips one, so there are several. Each run makes at
+    # most one post, and only if one is due (FROM_HOUR in content.py) and not on Instagram yet.
+    - cron: "7 2,3,4,7,8,9,12,13,14,15 * * *"  # 7:37 8:37 9:37, 12:37 13:37 14:37, 17:37 18:37 19:37 20:37 IST
   workflow_dispatch:
     inputs:
       mode:
-        description: "check = test the token and make today's post without posting. post = post it now."
+        description: "check = test the token and make today's posts without posting. post = post the next one that is due."
         type: choice
         options: [check, post]
         default: check
@@ -42,10 +42,7 @@ jobs:
         id: make
         env:
           MODE: ${{ inputs.mode || 'post' }}
-          EVENT: ${{ github.event_name }}
         run: |
-          # A run that GitHub started after midnight must not use up the next day's post.
-          if [[ $EVENT == schedule && $(date +%H%M) < 1600 ]]; then echo "Too late for the evening post."; exit; fi
           if [[ $MODE == check ]]; then python post.py check; else python post.py prepare; fi
 
       - uses: actions/upload-artifact@v4

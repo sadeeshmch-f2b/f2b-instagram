@@ -1,8 +1,8 @@
-"""The daily post to @f2bconnect through Meta's Instagram API.
+"""The daily posts to @f2bconnect through Meta's Instagram API.
 
     python3 post.py samples 2026-12-28 [days]   make pictures and captions in out/, posts nothing
-    python3 post.py check                       test the token, make today's post in out/, posts nothing
-    python3 post.py prepare                     make today's post in out/ if it is still to be made
+    python3 post.py check                       test the token, make all of today's posts in out/, posts nothing
+    python3 post.py prepare                     make the next post that is due today, if any, in out/
     python3 post.py publish [image address]     post what "prepare" made
 
 Tokens come from the environment (GitHub secrets) and are never printed.
@@ -20,7 +20,7 @@ from dataclasses import asdict
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
-from content import HERE, Post, caption, choose, marker
+from content import FROM_HOUR, HERE, TOPICS, Post, caption, choose, marker
 from make_image import make
 
 USERNAME = "f2bconnect"
@@ -28,8 +28,8 @@ VERSION = "v27.0"
 OUT = HERE / "out"
 
 
-def today() -> date:
-    return datetime.now(timezone(timedelta(hours=5, minutes=30))).date()
+def now() -> datetime:
+    return datetime.now(timezone(timedelta(hours=5, minutes=30)))
 
 
 class ApiError(Exception):
@@ -94,22 +94,30 @@ class Instagram:
         self.call("POST", f"{account}/media_publish", creation_id=box)
 
 
-def posted(items: list[dict], day: date) -> str | None:
-    return next((m.get("permalink", "yes") for m in items if marker(day) in (m.get("caption") or "")), None)
+def posted(items: list[dict], day: date, slot: int) -> str | None:
+    return next((m.get("permalink", "yes") for m in items if marker(day, slot) in (m.get("caption") or "")), None)
 
 
-def prepare(day: date, used: str, name: str, topic: str | None = None) -> Post:
+def due(items: list[dict], at: datetime) -> list[int]:
+    """Today's posts whose time has come and which are not on Instagram yet. A missed one is caught up the same day."""
+    day = at.date()
+    return [s for s in range(len(TOPICS[day.weekday()])) if at.hour >= FROM_HOUR[s] and not posted(items, day, s)]
+
+
+def prepare(day: date, slot: int, used: str, name: str) -> Post | None:
     """Chooses the post and makes its picture; an item whose photo can't be read is skipped."""
     for _ in range(6):
-        p = choose(day, used, topic)
+        p = choose(day, used, slot=slot)
+        if not p:
+            return None
         try:
             if not p.video:
                 make(p, OUT / f"{name}.jpg")
         except OSError as e:
             print(f"  {p.ref}: photo not usable ({type(e).__name__}), trying another")
-            used += f"[{p.ref}]"
+            used = f"[{p.ref}]" + used
             continue
-        (OUT / f"{name}.txt").write_text(caption(p, day), encoding="utf-8")
+        (OUT / f"{name}.txt").write_text(caption(p, day, slot), encoding="utf-8")
         return p
     raise ApiError("No usable photo in six tries.")
 
@@ -122,9 +130,11 @@ def main(argv: list[str]) -> int:
             used = ""
             for i in range(int(argv[2]) if len(argv) > 2 else 7):
                 day = date.fromisoformat(argv[1]) + timedelta(days=i)
-                p = prepare(day, used, str(day))
-                used += f"[{p.ref}]"
-                print(day, p.topic, p.ref, p.title, p.video)
+                for slot in range(len(TOPICS[day.weekday()])):
+                    p = prepare(day, slot, used, f"{day}-{slot + 1}")
+                    if p:
+                        used = f"[{p.ref}]" + used
+                        print(day, slot + 1, p.topic, p.ref, p.title, p.video)
             return 0
         if mode not in ("check", "prepare", "publish"):
             print(__doc__)
@@ -132,27 +142,42 @@ def main(argv: list[str]) -> int:
         token = os.environ.get("INSTAGRAM_TOKEN", "").strip()
         if not token:
             raise ApiError("INSTAGRAM_TOKEN is not set.")
-        ig, day = Instagram(token), today()
+        ig, at = Instagram(token), now()
+        day = at.date()
         account = ig.account()
         print(f"The token works for @{USERNAME}.")
         items = ig.recent(account)
-        link = posted(items, day)
-        if link and mode != "check":
-            print(f"Already posted for {day}: {link}")
+        used = "".join(m.get("caption") or "" for m in items)
+        if mode == "check":
+            for slot in range(len(TOPICS[day.weekday()])):
+                p = prepare(day, slot, used, f"post-{slot + 1}")
+                if p:
+                    used = f"[{p.ref}]" + used
+                    print(f"Post {slot + 1} from {FROM_HOUR[slot]}:00: {p.topic} {p.ref} {posted(items, day, slot) or '(not posted)'}")
             return 0
-        if mode in ("check", "prepare"):
-            p = prepare(day, "".join(m.get("caption") or "" for m in items), "post")
-            (OUT / "post.json").write_text(json.dumps({**asdict(p), "day": str(day)}), encoding="utf-8")
-            print(f"{'Would post' if mode == 'check' else 'To post'}: {p.topic} {p.ref}")
-            if mode == "prepare" and os.environ.get("GITHUB_OUTPUT"):
+        if mode == "prepare":
+            for slot in due(items, at):
+                p = prepare(day, slot, used, "post")
+                if p:
+                    break
+            else:
+                print("Nothing is due now.")
+                return 0
+            (OUT / "post.json").write_text(json.dumps({**asdict(p), "day": str(day), "slot": slot}), encoding="utf-8")
+            print(f"To post, number {slot + 1} of {day}: {p.topic} {p.ref}")
+            if os.environ.get("GITHUB_OUTPUT"):
                 with open(os.environ["GITHUB_OUTPUT"], "a") as f:
                     f.write(f"post={'video' if p.video else 'image'}\n")
             return 0
         p = json.loads((OUT / "post.json").read_text(encoding="utf-8"))
+        slot = p["slot"]
         if p["day"] != str(day):
             raise ApiError(f"The prepared post is for {p['day']}, today is {day}.")
+        if link := posted(items, day, slot):
+            print(f"Already posted: {link}")
+            return 0
         ig.publish(account, (OUT / "post.txt").read_text(encoding="utf-8"), argv[1] if len(argv) > 1 else "", p["video"])
-        print(f"Posted for {day}: {posted(ig.recent(account), day) or 'not listed yet'}")
+        print(f"Posted number {slot + 1} of {day}: {posted(ig.recent(account), day, slot) or 'not listed yet'}")
         return 0
     except (ApiError, RuntimeError) as e:
         print(f"::error::{e}" if os.environ.get("GITHUB_ACTIONS") else f"Error: {e}")

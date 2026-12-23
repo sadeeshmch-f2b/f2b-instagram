@@ -1,8 +1,9 @@
 import unittest
-from datetime import date
+from datetime import date, datetime
 from unittest.mock import patch
 
 import content as c
+import post
 
 DAY = date(2026, 12, 28)
 ITEM = {"id": "1a2b3c4d-0000", "status": "LIVE", "listingType": "SALE", "title": "நாட்டுத் தக்காளி call 98765 43210", "farmerName": "Secret Name",
@@ -36,7 +37,7 @@ class Content(unittest.TestCase):
         for change in ({"status": "SOLD"}, {"imageUrls": []}, {"category": "CROP_PROTECTION"}, {"listingType": "RENTAL"}):
             self.assertNotEqual(self.pick("product", [{**ITEM, **change}]).topic, "product")
         for change in ({"platform": "FACEBOOK"}, {"sourceType": "AUTO_SYNC"}, {"status": "PENDING"}, {"durationSeconds": 900}):
-            self.assertNotEqual(self.pick("video", [{**VIDEO, **change}]).topic, "video")
+            self.assertIsNone(self.pick("video", [{**VIDEO, **change}]))
 
     def test_news(self):
         good = ["நெல் கொள்முதல் விலை உயர்வு", "கரும்பு சாகுபடிக்கு மானியம்"]
@@ -58,6 +59,44 @@ class Content(unittest.TestCase):
                 self.assertLess(len(text), 2200)
                 self.assertLessEqual(text.count("#"), 30)
                 self.assertIn(c.marker(DAY), text)
+
+    def test_tips_come_round_oldest_first(self):
+        for topic in ("crop", "cattle", "feature"):
+            total = len(list(c.features(DAY) if topic == "feature" else c.care(topic, DAY)))
+            used, refs = "", []
+            for _ in range(2 * total):
+                refs.append(c.choose(DAY, used, topic).ref)
+                used = f"[{refs[-1]}]" + used
+            self.assertEqual(len(set(refs[:total])), total)
+            self.assertEqual(refs[:total], refs[total:])
+
+    def test_three_pictures_every_day_without_the_app(self):
+        with patch.object(c, "get", lambda path, private=False: []):
+            for d in range(7):
+                day, used, seen = date(2026, 12, 28 + d) if d < 4 else date(2027, 1, d - 3), "", []
+                for slot in range(len(c.TOPICS[day.weekday()])):
+                    p = c.choose(day, used, slot=slot)
+                    if p:
+                        seen.append(p.ref)
+                        used = f"[{p.ref}]" + used
+                self.assertEqual((len(seen), len(set(seen))), (3, 3))
+
+    def test_due(self):
+        def done(*slots):
+            return [{"caption": c.marker(DAY, s)} for s in slots]
+        at = lambda h: datetime(2026, 12, 28, h, 37)
+        self.assertEqual(post.due([], at(0)), [])       # a late run after midnight posts nothing
+        self.assertEqual(post.due([], at(7)), [0])
+        self.assertEqual(post.due(done(0), at(8)), [])
+        self.assertEqual(post.due(done(0), at(12)), [1])
+        self.assertEqual(post.due(done(0), at(18)), [1, 2])  # midday was missed: caught up
+        self.assertEqual(post.due(done(0, 1, 2), at(20)), [])
+        self.assertEqual(post.due([], datetime(2027, 1, 2, 20, 0)), [0, 1, 2, 3])  # Saturday has a Reel too
+
+    def test_app_is_named_in_every_caption(self):
+        text = c.caption(c.choose(DAY, "", "crop"), DAY)
+        for word in ("Google Play", "விவசாயிகள்", "வாங்குபவர்கள்", "வணிகர்கள்"):
+            self.assertIn(word, text)
 
 
 if __name__ == "__main__":

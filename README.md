@@ -1,13 +1,17 @@
-# Daily Instagram post for @f2bconnect
+# Daily Instagram posts for @f2bconnect
 
-A GitHub Actions job (`.github/workflows/instagram.yml`) makes one post every evening:
+A GitHub Actions job (`.github/workflows/instagram.yml`) makes three picture posts every day, and a Reel on Saturday:
 
-| Mon | Tue | Wed | Thu | Fri | Sat | Sun |
-|---|---|---|---|---|---|---|
-| product | crop care | rental | news | buyer's need | video (Reel) | app feature |
+| from (IST) | Mon | Tue | Wed | Thu | Fri | Sat | Sun |
+|---|---|---|---|---|---|---|---|
+| 7:00 | crop care | cattle care | crop care | news | crop care | news | cattle care |
+| 12:00 | product | rental | product | rental | product | buyer's need | rental |
+| 17:00 | news | app feature | buyer's need | cattle care | app feature | product | app feature |
+| 19:00 | | | | | | video (Reel) | |
 
-If a topic has nothing suitable, a crop or cattle care tip is posted instead. An item is not repeated
-while it is among the latest 100 posts.
+If a picture's topic has nothing suitable, a crop or cattle care tip is posted instead. A listing, news
+item or video is not repeated while it is among the latest 100 posts; tips and app features come round
+again, the one posted longest ago first. A post that was missed is made later the same day.
 
 - `content.py`: topics, news word filter, captions. People's names and phone numbers are never used.
 - `make_image.py`: the picture
@@ -17,13 +21,13 @@ while it is among the latest 100 posts.
 ## Settings (repository → Settings → Secrets and variables → Actions)
 
 - Secret `INSTAGRAM_TOKEN`: the access token from Meta's page for the app "F2B Connect Poster".
-- Secret `F2B_READ_KEY`: lets the job read listings and videos. Without it those days get care tips.
+- Secret `F2B_READ_KEY`: lets the job read listings and videos. Without it those posts are care tips.
 - Variable `INSTAGRAM_LIVE`: `yes` turns the daily post on; anything else turns it off.
 
 Never put a token in a file here.
 
-By hand: Actions → instagram → **Run workflow**. `check` posts nothing; `post` posts today's post now,
-unless it is already there. If a run fails, GitHub emails the repository's owner.
+By hand: Actions → instagram → **Run workflow**. `check` posts nothing; `post` posts the next
+one that is due today, if any. If a run fails, GitHub emails the repository's owner.
 
 Fonts: Noto Sans Tamil and Roboto Flex, SIL Open Font License 1.1 (https://openfontlicense.org).
 Care photos: Wikimedia Commons; author and licence are in `data/care.json` and in each caption.

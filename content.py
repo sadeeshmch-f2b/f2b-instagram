@@ -1,7 +1,7 @@
 """Chooses what to post on a day, and writes its caption.
 
-Every weekday has a topic. If a topic has nothing suitable (or the app's data can't be read),
-the day falls back to a crop or cattle care tip, so there is always a post.
+Every day has three picture posts, and Saturday also a Reel. If a picture's topic has nothing suitable
+(or the app's data can't be read), it becomes a crop or cattle care tip, so there are always three.
 Never shown: people's names, phone numbers, or sellers' descriptions.
 """
 from __future__ import annotations
@@ -17,7 +17,16 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 API = "https://api.f2bconnect.in/api"
 CDN = "https://cdn.f2bconnect.in"
-TOPICS = ["product", "crop", "rental", "news", "need", "video", "feature"]  # Monday … Sunday
+TOPICS = [  # Monday … Sunday: morning, midday, evening
+    ["crop", "product", "news"],
+    ["cattle", "rental", "feature"],
+    ["crop", "product", "need"],
+    ["news", "rental", "cattle"],
+    ["crop", "product", "feature"],
+    ["news", "need", "product", "video"],
+    ["cattle", "rental", "feature"],
+]
+FROM_HOUR = [7, 12, 17, 19]  # the hour (IST) from which each post of the day is due
 CENTRE = "lat=10.79&lng=78.70"  # Tiruchirappalli; lists are sorted newest first anyway
 
 UNITS = {"KG": "கிலோ", "QUINTAL": "குவிண்டால்", "TON": "டன்", "PIECE": "பீஸ்", "DOZEN": "டஜன்", "LITRE": "லிட்டர்",
@@ -50,7 +59,7 @@ NEWS_NO = re.compile("|".join((
     "முதல்வர்|முதல்வா்|பிரதமர்|பிரதமா்|அமைச்சர்|அமைச்சா்|தலைவர்|தலைவா்|கட்சி|கம்யூ|திமுக|அதிமுக|பாஜக|பாமக|காங்கிரஸ்|தவெக|தேர்தல்|தோ்தல்",
     "எம்எல்ஏ|எம்\\.பி|ஆட்சி|ஸ்டாலின்|இபிஎஸ்|பழனிசாமி|விஜய்|மோடி|அன்புமணி|சாதி|மத |அணை|காவிரி|மேக்கேதாட்டு|பொறுப்பேற்க")))
 
-APP_LINE = "📲 F2B Connect — இலவச ஆப். லிங்க் எங்கள் பயோவில்: f2bconnect.in/app"
+APP_LINE = "🤝 விவசாயிகள், வாங்குபவர்கள், வணிகர்கள் — அனைவரையும் இணைக்கும் ஆப்.\n📲 F2B Connect ஆப்பை Google Play-யில் இலவசமாகப் பதிவிறக்குங்கள். லிங்க் எங்கள் பயோவில்: f2bconnect.in/app"
 TAGS = "#f2bconnect #விவசாயம் #விவசாயி #farmers #tamilnadufarmers #agriculture #uzhavan"
 
 
@@ -180,9 +189,8 @@ def news(day: date):
 
 def care(kind: str, day: date):
     tips = json.loads((HERE / "data/care.json").read_text(encoding="utf-8"))[kind]
-    start = day.toordinal() // 7 if kind == "crop" else day.toordinal() // 7 * 3
-    for i in range(len(tips)):
-        t = tips[(start + i) % len(tips)]
+    # The first tip of every crop or animal, then the second of each, …: neighbours differ.
+    for t in sorted(tips, key=lambda t: t["n"]):
         body = [f"அறிகுறி: {t['symptoms']}", f"{'இயற்கை முறை' if kind == 'crop' else 'முதலுதவி'}: {t['help']}"]
         if kind == "cattle":
             body.append("உடனே கால்நடை மருத்துவரை அணுகவும்." + (" இது மனிதர்களுக்கும் பரவலாம்." if t["spreads"] else ""))
@@ -193,35 +201,42 @@ def care(kind: str, day: date):
 
 
 def features(day: date):
-    for i in range(len(FEATURES)):
-        name, title, text = FEATURES[(day.toordinal() // 7 + i) % len(FEATURES)]
+    for name, title, text in FEATURES:
         yield Post("feature", f"F-{name}", "F2B Connect ஆப்", title, [text], image=str(HERE / "features" / f"{name}.jpg"), tags="#agriapp #playstore")
 
 
-def choose(day: date, used: str = "", topic: str | None = None) -> Post:
-    """The day's post. `used` is the text of recent captions; anything named there is skipped."""
+def choose(day: date, used: str = "", topic: str | None = None, slot: int = 0) -> Post | None:
+    """The day's post number `slot` (from 0). `used` is the text of recent captions, newest first.
+
+    Listings, news and videos are posted once. Tips and app features come round again, the one posted
+    longest ago first. None only if it is a video's turn and there is no new one.
+    """
     makers = {"product": products, "rental": rentals, "need": needs, "video": videos, "news": news, "feature": features,
               "crop": lambda d: care("crop", d), "cattle": lambda d: care("cattle", d)}
-    first = topic or TOPICS[day.weekday()]
-    care_first = ["crop", "cattle"] if day.toordinal() % 2 else ["cattle", "crop"]
-    for name in [first] + care_first:
-        for p in makers[name](day):
+    first = topic or TOPICS[day.weekday()][slot]
+    fallback = "cattle" if (day.toordinal() + slot) % 3 == 0 else "crop"
+    for name in [first] if first == "video" else [first, fallback]:
+        items = makers[name](day)
+        if name in ("crop", "cattle", "feature"):
+            items = list(items)
+            new = [p for p in items if f"[{p.ref}]" not in used]
+            return new[0] if new else max(items, key=lambda p: used.index(f"[{p.ref}]"))
+        for p in items:
             if f"[{p.ref}]" not in used:
                 return p
         print(f"  nothing new for {name}")
-    # Every tip was used within the captions we looked at: start over.
-    return next(care("crop", day))
+    return None
 
 
-def marker(day: date) -> str:
-    """Written in each caption; this is how the day's post is recognised later."""
-    return f"F2B {day:%d.%m.%Y}"
+def marker(day: date, slot: int = 0) -> str:
+    """Written in each caption; this is how each of the day's posts is recognised later."""
+    return f"F2B {day:%d.%m.%Y}-{slot + 1}"
 
 
 ICON = {"product": "🧺", "rental": "🚜", "need": "📝", "video": "🎬", "news": "📰", "crop": "🌱", "cattle": "🐄", "feature": "📱"}
 
 
-def caption(p: Post, day: date) -> str:
+def caption(p: Post, day: date, slot: int = 0) -> str:
     lines = [f"{ICON[p.topic]} {p.label}: {p.title}", ""]
     if p.price:
         lines.append(f"💰 {p.price}")
@@ -234,5 +249,5 @@ def caption(p: Post, day: date) -> str:
     lines += ["", APP_LINE, "", f"{TAGS} {p.tags}".strip()]
     if p.credit:
         lines += ["", p.credit]
-    lines += ["", f"{marker(day)} [{p.ref}]"]
+    lines += ["", f"{marker(day, slot)} [{p.ref}]"]
     return "\n".join(lines)

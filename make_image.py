@@ -15,6 +15,7 @@ from PIL import Image, ImageChops, ImageOps
 from content import HERE, Post
 
 W, H = 1080, 1350
+WHO = "விவசாயிகள் • வாங்குபவர்கள் • வணிகர்கள் அனைவருக்கும்"
 MAC_CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
 
 CSS = f"""
@@ -23,22 +24,27 @@ CSS = f"""
 * {{ margin: 0; padding: 0; box-sizing: border-box; }}
 body {{ width: {W}px; height: {H}px; position: relative; overflow: hidden; color: #17351d; background: #FBF8EE;
        font-family: 'Roboto', 'NotoTamil', sans-serif; -webkit-font-smoothing: antialiased; }}
-.photo {{ position: absolute; left: 0; top: 0; width: {W}px; height: 700px; object-fit: cover; }}
-.label {{ position: absolute; left: 56px; top: 700px; transform: translateY(-50%); background: #F5B70A; color: #2b2100; font-size: 38px;
+.photo {{ position: absolute; left: 0; top: 0; width: {W}px; height: 640px; object-fit: cover; }}
+.label {{ position: absolute; left: 56px; top: 640px; transform: translateY(-50%); background: #F5B70A; color: #2b2100; font-size: 38px;
          font-weight: 800; padding: 12px 34px 16px; border-radius: 16px; }}
-.text {{ position: absolute; left: 56px; right: 56px; top: 760px; height: 450px; display: flex; flex-direction: column; justify-content: center; gap: 18px; }}
+.text {{ position: absolute; left: 56px; right: 56px; top: 692px; height: 440px; display: flex; flex-direction: column; justify-content: center; gap: 18px; }}
 .title {{ font-weight: 900; line-height: 1.28; color: #14491f; }}
 .price {{ font-size: 62px; font-weight: 900; color: #B3370B; line-height: 1.1; }}
 .place {{ font-size: 40px; font-weight: 700; color: #3c5a42; }}
 .body {{ font-size: 33px; font-weight: 500; line-height: 1.5; color: #29422e; }}
 .body b {{ color: #B3370B; font-weight: 800; }}
-.foot {{ position: absolute; left: 0; right: 0; bottom: 0; height: 122px; background: #1C5A2A; color: #fff; display: flex; align-items: center;
+.foot {{ position: absolute; left: 0; right: 0; bottom: 0; height: 150px; background: #1C5A2A; color: #fff; display: flex; align-items: center;
         padding: 0 56px; gap: 22px; font-size: 36px; font-weight: 800; }}
-.foot img {{ width: 78px; border-radius: 18px; }}
-.foot i {{ margin-left: auto; font-style: normal; font-size: 31px; font-weight: 600; color: #FFE08A; }}
+.who {{ position: absolute; left: 0; right: 0; bottom: 150px; height: 58px; background: #DDF0C8; color: #14491f; font-size: 29px; font-weight: 800;
+       display: flex; align-items: center; justify-content: center; white-space: nowrap; }}
+.foot img {{ width: 110px; border-radius: 24px; }}
+.foot small {{ display: block; font-size: 27px; font-weight: 600; color: #D9EFC9; }}
+.foot i {{ margin-left: auto; font-style: normal; font-size: 30px; line-height: 1.3; font-weight: 800; color: #2b2100; background: #F5B70A;
+          padding: 12px 26px 14px; border-radius: 18px; text-align: center; }}
+.logo {{ position: absolute; right: 40px; top: 40px; width: 150px; border-radius: 34px; border: 5px solid #fff; box-shadow: 0 6px 24px rgba(0,0,0,.35); }}
 .plain {{ background: #1C5A2A; }}
 .plain .label {{ top: 150px; }}
-.plain .text {{ top: 220px; height: 960px; gap: 40px; }}
+.plain .text {{ top: 220px; height: 890px; gap: 40px; }}
 .plain .title {{ color: #fff; }}
 .plain .body, .plain .place {{ color: #D9EFC9; font-size: 40px; }}
 .plain .body b {{ color: #FFD54F; }}
@@ -72,7 +78,9 @@ def short(text: str, limit: int = 120) -> str:
 
 
 def html(p: Post, photo: Path | None) -> str:
-    foot = f'<div class="foot"><img src="{(HERE / "icon.png").as_uri()}">F2B Connect<i>இலவச ஆப் • @f2bconnect</i></div>'
+    icon = (HERE / "icon.png").as_uri()  # the app's icon on Google Play
+    foot = (f'<div class="who">{WHO}</div><div class="foot"><img src="{icon}"><div>F2B Connect<small>@f2bconnect</small></div>'
+            '<i>Google Play-யில் இலவசமாகப்<br>பதிவிறக்குங்கள்</i></div>')
     head = f'<!doctype html><html lang="ta"><head><meta charset="utf-8"><style>{CSS}</style></head>'
     pic = f'<img class="photo" src="{photo.as_uri()}">' if photo else ""
     if p.topic == "feature":  # the app-store picture already has its own heading
@@ -85,7 +93,7 @@ def html(p: Post, photo: Path | None) -> str:
     for line in p.body:
         name, sep, rest = line.partition(": ")
         rows.append(f"<b>{escape(name)}:</b> {escape(short(rest))}" if sep else escape(line))
-    return f"""{head}<body class="{'' if photo else 'plain'}">{pic}<div class="label">{escape(p.label)}</div>
+    return f"""{head}<body class="{'' if photo else 'plain'}">{pic}<img class="logo" src="{icon}"><div class="label">{escape(p.label)}</div>
 <div class="text"><div class="title" style="font-size:{size}px">{escape(p.title)}</div>
 {f'<div class="price">{escape(p.price)}</div>' if p.price else ''}{f'<div class="place">{escape(p.place)}</div>' if p.place else ''}
 <div class="body">{'<br>'.join(rows)}</div></div>{foot}
