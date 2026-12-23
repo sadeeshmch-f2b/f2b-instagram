@@ -26,6 +26,8 @@ TOPICS = [  # Monday … Sunday: morning, midday, evening
     ["news", "need", "product", "video"],
     ["cattle", "rental", "feature"],
 ]
+PROMOTE_UNTIL = date(2027, 1, 3)  # up to this day the pictures are listings, to show what the app is for
+PROMOTE = ["product", "rental", "need"]
 FROM_HOUR = [7, 12, 17, 19]  # the hour (IST) from which each post of the day is due
 CENTRE = "lat=10.79&lng=78.70"  # Tiruchirappalli; lists are sorted newest first anyway
 
@@ -61,6 +63,9 @@ NEWS_NO = re.compile("|".join((
 
 APP_LINE = "🤝 விவசாயிகள், வாங்குபவர்கள், வணிகர்கள் — அனைவரையும் இணைக்கும் ஆப்.\n📲 F2B Connect ஆப்பை Google Play-யில் இலவசமாகப் பதிவிறக்குங்கள். லிங்க் எங்கள் பயோவில்: f2bconnect.in/app"
 TAGS = "#f2bconnect #விவசாயம் #விவசாயி #farmers #tamilnadufarmers #agriculture #uzhavan"
+
+# Left out: the photo shows strangers' faces, raw wounds, another animal, or is used by another tip too.
+POOR_PHOTO = {"cow0", "buffalo0", "buffalo1", "goat1", "goat2", "sheep0", "sheep1", "sheep2", "onion0", "greengram0", "chilli2"}
 
 
 @dataclass
@@ -191,6 +196,8 @@ def care(kind: str, day: date):
     tips = json.loads((HERE / "data/care.json").read_text(encoding="utf-8"))[kind]
     # The first tip of every crop or animal, then the second of each, …: neighbours differ.
     for t in sorted(tips, key=lambda t: t["n"]):
+        if f"{t['key']}{t['n']}" in POOR_PHOTO:
+            continue
         body = [f"அறிகுறி: {t['symptoms']}", f"{'இயற்கை முறை' if kind == 'crop' else 'முதலுதவி'}: {t['help']}"]
         if kind == "cattle":
             body.append("உடனே கால்நடை மருத்துவரை அணுகவும்." + (" இது மனிதர்களுக்கும் பரவலாம்." if t["spreads"] else ""))
@@ -205,6 +212,11 @@ def features(day: date):
         yield Post("feature", f"F-{name}", "F2B Connect ஆப்", title, [text], image=str(HERE / "features" / f"{name}.jpg"), tags="#agriapp #playstore")
 
 
+def topics(day: date) -> list[str]:
+    usual = TOPICS[day.weekday()]
+    return PROMOTE + usual[3:] if day <= PROMOTE_UNTIL else usual
+
+
 def choose(day: date, used: str = "", topic: str | None = None, slot: int = 0) -> Post | None:
     """The day's post number `slot` (from 0). `used` is the text of recent captions, newest first.
 
@@ -213,9 +225,12 @@ def choose(day: date, used: str = "", topic: str | None = None, slot: int = 0) -
     """
     makers = {"product": products, "rental": rentals, "need": needs, "video": videos, "news": news, "feature": features,
               "crop": lambda d: care("crop", d), "cattle": lambda d: care("cattle", d)}
-    first = topic or TOPICS[day.weekday()][slot]
+    first = topic or topics(day)[slot]
     fallback = "cattle" if (day.toordinal() + slot) % 3 == 0 else "crop"
-    for name in [first] if first == "video" else [first, fallback]:
+    order = [first] if first == "video" else [first, fallback]
+    if not topic and first in PROMOTE and day <= PROMOTE_UNTIL:
+        order = [first, "product", "rental", fallback]
+    for name in order:
         items = makers[name](day)
         if name in ("crop", "cattle", "feature"):
             items = list(items)

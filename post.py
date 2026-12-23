@@ -20,7 +20,7 @@ from dataclasses import asdict
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
-from content import FROM_HOUR, HERE, TOPICS, Post, caption, choose, marker
+from content import FROM_HOUR, HERE, Post, caption, choose, marker, topics
 from make_image import make
 
 USERNAME = "f2bconnect"
@@ -101,7 +101,7 @@ def posted(items: list[dict], day: date, slot: int) -> str | None:
 def due(items: list[dict], at: datetime) -> list[int]:
     """Today's posts whose time has come and which are not on Instagram yet. A missed one is caught up the same day."""
     day = at.date()
-    return [s for s in range(len(TOPICS[day.weekday()])) if at.hour >= FROM_HOUR[s] and not posted(items, day, s)]
+    return [s for s in range(len(topics(day))) if at.hour >= FROM_HOUR[s] and not posted(items, day, s)]
 
 
 def prepare(day: date, slot: int, used: str, name: str) -> Post | None:
@@ -130,7 +130,7 @@ def main(argv: list[str]) -> int:
             used = ""
             for i in range(int(argv[2]) if len(argv) > 2 else 7):
                 day = date.fromisoformat(argv[1]) + timedelta(days=i)
-                for slot in range(len(TOPICS[day.weekday()])):
+                for slot in range(len(topics(day))):
                     p = prepare(day, slot, used, f"{day}-{slot + 1}")
                     if p:
                         used = f"[{p.ref}]" + used
@@ -149,7 +149,7 @@ def main(argv: list[str]) -> int:
         items = ig.recent(account)
         used = "".join(m.get("caption") or "" for m in items)
         if mode == "check":
-            for slot in range(len(TOPICS[day.weekday()])):
+            for slot in range(len(topics(day))):
                 p = prepare(day, slot, used, f"post-{slot + 1}")
                 if p:
                     used = f"[{p.ref}]" + used

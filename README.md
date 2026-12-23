@@ -1,6 +1,7 @@
 # Daily Instagram posts for @f2bconnect
 
-A GitHub Actions job (`.github/workflows/instagram.yml`) makes three picture posts every day, and a Reel on Saturday:
+A GitHub Actions job (`.github/workflows/instagram.yml`) makes three picture posts every day, and a Reel on Saturday. Up to 3 January 2027 (`PROMOTE_UNTIL`) the
+pictures are a product, a rental and a buyer's need every day; after that:
 
 | from (IST) | Mon | Tue | Wed | Thu | Fri | Sat | Sun |
 |---|---|---|---|---|---|---|---|

@@ -1,5 +1,5 @@
 import unittest
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from unittest.mock import patch
 
 import content as c
@@ -72,14 +72,22 @@ class Content(unittest.TestCase):
 
     def test_three_pictures_every_day_without_the_app(self):
         with patch.object(c, "get", lambda path, private=False: []):
-            for d in range(7):
-                day, used, seen = date(2026, 12, 28 + d) if d < 4 else date(2027, 1, d - 3), "", []
-                for slot in range(len(c.TOPICS[day.weekday()])):
+            for d in range(14):  # a promotion week and a usual one
+                day, used, seen = DAY + timedelta(days=d), "", []
+                for slot in range(len(c.topics(day))):
                     p = c.choose(day, used, slot=slot)
                     if p:
                         seen.append(p.ref)
                         used = f"[{p.ref}]" + used
                 self.assertEqual((len(seen), len(set(seen))), (3, 3))
+
+    def test_promotion_until_3_january(self):
+        rows = {"listings": [ITEM], "rental-m": [{**ITEM, "id": "22222222", "machineryName": "Tractor"}], "requirem": [{**ITEM, "id": "33333333"}]}
+        with patch.object(c, "get", lambda path, private=False: rows.get(path[:8], [])):
+            for day in (date(2026, 12, 24), date(2027, 1, 3)):
+                self.assertEqual([c.choose(day, "", slot=s).topic for s in range(3)], ["product", "rental", "need"])
+            self.assertEqual(c.choose(date(2026, 12, 24), "[N-33333333]", slot=2).topic, "product")  # no new need
+            self.assertEqual(c.choose(date(2027, 1, 4), "", slot=0).topic, "crop")
 
     def test_due(self):
         def done(*slots):
