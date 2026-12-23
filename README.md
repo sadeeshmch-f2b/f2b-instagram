@@ -32,3 +32,9 @@ one that is due today, if any. If a run fails, GitHub emails the repository's ow
 
 Fonts: Noto Sans Tamil and Roboto Flex, SIL Open Font License 1.1 (https://openfontlicense.org).
 Care photos: Wikimedia Commons; author and licence are in `data/care.json` and in each caption.
+
+## Phone numbers in sellers' pictures
+
+`hide_phone.py` reads each listing photo with Tesseract and paints over phone numbers and e-mail addresses.
+A listing whose photo has none is used first; a covered advert only if there is no other among the next few,
+and then without our price line. A photo that can't be covered fully is skipped.

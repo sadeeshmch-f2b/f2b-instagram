@@ -1,8 +1,14 @@
+import shutil
+import tempfile
 import unittest
 from datetime import date, datetime, timedelta
+from pathlib import Path
 from unittest.mock import patch
 
+from PIL import Image, ImageDraw, ImageFont
+
 import content as c
+import hide_phone
 import post
 
 DAY = date(2026, 12, 28)
@@ -105,6 +111,43 @@ class Content(unittest.TestCase):
         text = c.caption(c.choose(DAY, "", "crop"), DAY)
         for word in ("Google Play", "விவசாயிகள்", "வாங்குபவர்கள்", "வணிகர்கள்"):
             self.assertIn(word, text)
+
+    def test_own_word_for_the_category(self):
+        rice = {**ITEM, "title": "Rice", "translation": {"title": "நெல்"}, "subCategory": "RICE"}
+        self.assertEqual(self.pick("product", [rice]).title, "அரிசி")
+        need = self.pick("need", [{**rice, "title": "Hand pound", "translation": {"title": "கைக்குத்தல்"}}])
+        self.assertEqual((need.title, need.body[0]), ("கைக்குத்தல்", "வகை: அரிசி"))
+
+    def test_clean_photo_before_an_advert(self):
+        rows = [{**ITEM, "id": f"{n}{n}{n}{n}{n}{n}{n}{n}", "title": n} for n in "abc"]
+        for adverts, expected in (("", "a"), ("a", "b"), ("ab", "c"), ("abc", "a")):
+            def make(p, out):
+                out.write_bytes(p.title.encode())
+                return int(p.title in adverts)
+            with tempfile.TemporaryDirectory() as d, patch.object(post, "OUT", Path(d)), patch.object(post, "make", make), \
+                    patch.object(c, "get", lambda path, private=False: rows if path.startswith("listings") else []):
+                p = post.prepare(date(2026, 12, 24), 0, "", "x")
+                self.assertEqual((p.title, (Path(d) / "x.jpg").read_text()), (expected, expected))
+                self.assertIn(f"விற்பனைக்கு: {expected}", (Path(d) / "x.txt").read_text())
+
+    def test_what_counts_as_private(self):
+        row = lambda *texts: [(t, 100 + 130 * i, 50, 120, 30) for i, t in enumerate(texts)]
+        for texts in (["9876543210"], ["+91", "98765", "43210"], ["98765-43210"], ["name@gmail.com"]):
+            self.assertEqual(len(hide_phone.private(row(*texts))), 1, texts)
+        for texts in (["1000"], ["Rs.", "90"], ["5", "kg", "530"], ["Groundnut", "Oil"]):
+            self.assertEqual(hide_phone.private(row(*texts)), [], texts)
+
+    @unittest.skipUnless(shutil.which("tesseract"), "Tesseract is not installed")
+    def test_number_is_painted_over(self):
+        im = Image.new("RGB", (1000, 700), "white")
+        d, font = ImageDraw.Draw(im), ImageFont.truetype(str(c.HERE / "fonts/RobotoFlex-Regular.ttf"), 60)
+        d.text((60, 80), "Fresh rice Rs 100", font=font, fill="black")
+        d.text((60, 480), "98765 43210", font=font, fill=(180, 0, 0))
+        out, count = hide_phone.hide(im)
+        self.assertGreater(count, 0)
+        self.assertEqual(hide_phone.look(out), [])
+        self.assertEqual(out.crop((0, 0, 1000, 200)).tobytes(), im.crop((0, 0, 1000, 200)).tobytes())
+        self.assertEqual(hide_phone.hide(im.crop((0, 0, 1000, 300)))[1], 0)
 
 
 if __name__ == "__main__":

@@ -29,6 +29,7 @@ TOPICS = [  # Monday … Sunday: morning, midday, evening
 PROMOTE_UNTIL = date(2027, 1, 3)  # up to this day the pictures are listings, to show what the app is for
 PROMOTE = ["product", "rental", "need"]
 FROM_HOUR = [7, 12, 17, 19]  # the hour (IST) from which each post of the day is due
+KINDS = json.loads((HERE / "data/kinds.json").read_text(encoding="utf-8"))  # from the app's translations
 CENTRE = "lat=10.79&lng=78.70"  # Tiruchirappalli; lists are sorted newest first anyway
 
 UNITS = {"KG": "கிலோ", "QUINTAL": "குவிண்டால்", "TON": "டன்", "PIECE": "பீஸ்", "DOZEN": "டஜன்", "LITRE": "லிட்டர்",
@@ -124,7 +125,15 @@ def place_of(x: dict) -> str:
     return clean(x.get("nearestTownTa") or x.get("nearestTown") or x.get("district"), 40)
 
 
+def kind_of(x: dict) -> str:
+    """The app's own Tamil name for the listing's sub-category."""
+    return KINDS.get(x.get("subCategory") or "", "")
+
+
 def listing_title(x: dict, name: str) -> str:
+    # A title that is only the category's English name ("Rice") gets the app's word, not a machine translation.
+    if kind_of(x) and (x.get(name) or "").strip().upper().replace(" ", "_") == x["subCategory"]:
+        return kind_of(x)
     return clean((x.get("translation") or {}).get("title") or x.get(name))
 
 
@@ -160,7 +169,7 @@ def needs(day: date):
         late = x.get("neededBy") and x["neededBy"] < day.isoformat()
         if x.get("status") != "LIVE" or not title or late:
             continue
-        body = []
+        body = [f"வகை: {kind_of(x)}"] if kind_of(x) and kind_of(x) not in title else []
         if x.get("quantity"):
             unit = (x.get("unit") or "").upper()
             body.append(f"தேவையான அளவு: {float(x['quantity']):g} {UNITS.get(unit, unit.lower())}".strip())

@@ -13,6 +13,7 @@ from pathlib import Path
 from PIL import Image, ImageChops, ImageOps
 
 from content import HERE, Post
+from hide_phone import hide
 
 W, H = 1080, 1350
 WHO = "விவசாயிகள் • வாங்குபவர்கள் • வணிகர்கள் அனைவருக்கும்"
@@ -127,12 +128,19 @@ def draw(page: Path, folder: Path) -> Image.Image:
     return im
 
 
-def make(p: Post, out: Path) -> Path:
+def make(p: Post, out: Path) -> int:
+    """Draws the post. Returns how many phone numbers or addresses were covered in a seller's photo."""
     out.parent.mkdir(parents=True, exist_ok=True)
-    folder = Path(tempfile.mkdtemp())
+    folder, covered = Path(tempfile.mkdtemp()), 0
     try:
         page = folder / "post.html"
-        page.write_text(html(p, fetch(p.image, folder) if p.image else None), encoding="utf-8")
+        photo = fetch(p.image, folder) if p.image else None
+        if photo and p.topic in ("product", "rental", "need"):
+            im, covered = hide(Image.open(photo))
+            if covered:
+                im.save(photo, quality=94)
+                p.price = ""  # an advert states its own packs and prices; ours could contradict it
+        page.write_text(html(p, photo), encoding="utf-8")
         # Chrome sometimes leaves part of a picture unpainted: accept it only when two in a row match.
         last = draw(page, folder)
         for _ in range(5):
@@ -145,4 +153,4 @@ def make(p: Post, out: Path) -> Path:
         im.save(out, quality=92, subsampling=0)  # Instagram's API takes JPEG only
     finally:
         shutil.rmtree(folder, ignore_errors=True)
-    return out
+    return covered

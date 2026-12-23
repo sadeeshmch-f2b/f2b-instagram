@@ -105,21 +105,38 @@ def due(items: list[dict], at: datetime) -> list[int]:
 
 
 def prepare(day: date, slot: int, used: str, name: str) -> Post | None:
-    """Chooses the post and makes its picture; an item whose photo can't be read is skipped."""
-    for _ in range(6):
+    """Chooses the post and makes its picture; an item whose photo can't be read is skipped.
+
+    A photo with a phone number in it is an advert. The number is covered, but a listing with an
+    ordinary photo is used first, if there is one among the next few.
+    """
+    picture, advert, used_before = OUT / f"{name}.jpg", None, used.count("[")
+    for _ in range(8):
         p = choose(day, used, slot=slot)
         if not p:
-            return None
+            break
+        if advert and p.topic != advert[0].topic:
+            break
         try:
-            if not p.video:
-                make(p, OUT / f"{name}.jpg")
+            covered = 0 if p.video else make(p, picture)
         except OSError as e:
             print(f"  {p.ref}: photo not usable ({type(e).__name__}), trying another")
-            used = f"[{p.ref}]" + used
-            continue
+        else:
+            if not covered:
+                break
+            print(f"  {p.ref}: covered a number in the photo, looking for a photo without one")
+            advert = advert or (p, picture.read_bytes())
+        used, p = f"[{p.ref}]" + used, None
+    else:
+        p = None
+    if advert and (not p or p.topic != advert[0].topic):
+        p = advert[0]
+        picture.write_bytes(advert[1])
+    if not p and used.count("[") > used_before + 7:
+        raise ApiError("No usable photo in eight tries.")
+    if p:
         (OUT / f"{name}.txt").write_text(caption(p, day, slot), encoding="utf-8")
-        return p
-    raise ApiError("No usable photo in six tries.")
+    return p
 
 
 def main(argv: list[str]) -> int:

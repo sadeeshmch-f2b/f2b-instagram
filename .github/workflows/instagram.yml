@@ -36,6 +36,7 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install --quiet pillow
+      - run: sudo apt-get update -qq && sudo apt-get install -qq -y tesseract-ocr >/dev/null  # finds phone numbers in photos
       - run: python -m unittest -q test_content
 
       - name: Choose and make the post
