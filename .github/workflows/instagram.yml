@@ -4,9 +4,10 @@ name: instagram
 
 on:
   schedule:
-    # GitHub often starts scheduled runs late or skips one, so there are several. Each run makes at
-    # most one post, and only if one is due (FROM_HOUR in content.py) and not on Instagram yet.
-    - cron: "7 2,3,4,7,8,9,12,13,14,15 * * *"  # 7:37 8:37 9:37, 12:37 13:37 14:37, 17:37 18:37 19:37 20:37 IST
+    # GitHub often starts scheduled runs hours late or skips them, so there is one every half hour.
+    # Each run makes at most one post, and only if one is due (FROM_HOUR in content.py) and not on
+    # Instagram yet, so extra runs do nothing.
+    - cron: "7,37 * * * *"
   workflow_dispatch:
     inputs:
       mode:
