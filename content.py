@@ -1,6 +1,6 @@
 """Chooses what to post on a day, and writes its caption.
 
-Every day has three picture posts, and Saturday also a Reel. If a picture's topic has nothing suitable
+Every day has three picture posts. If a picture's topic has nothing suitable
 (or the app's data can't be read), it becomes a crop or cattle care tip, so there are always three.
 Never shown: people's names, phone numbers, or sellers' descriptions.
 """
@@ -23,7 +23,7 @@ TOPICS = [  # Monday … Sunday: morning, midday, evening
     ["crop", "product", "need"],
     ["news", "rental", "cattle"],
     ["crop", "product", "feature"],
-    ["news", "need", "product", "video"],
+    ["news", "need", "product"],  # a fourth entry, "video", would add a Reel at 19:00; off at the owner's request
     ["cattle", "rental", "feature"],
 ]
 PROMOTE_UNTIL = date(2027, 1, 3)  # up to this day the pictures are listings, to show what the app is for

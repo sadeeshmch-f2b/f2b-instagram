@@ -105,7 +105,7 @@ class Content(unittest.TestCase):
         self.assertEqual(post.due(done(0), at(12)), [1])
         self.assertEqual(post.due(done(0), at(18)), [1, 2])  # midday was missed: caught up
         self.assertEqual(post.due(done(0, 1, 2), at(20)), [])
-        self.assertEqual(post.due([], datetime(2027, 1, 2, 20, 0)), [0, 1, 2, 3])  # Saturday has a Reel too
+        self.assertEqual(post.due([], datetime(2027, 1, 2, 20, 0)), [0, 1, 2])  # no Reel on Saturday
 
     def test_app_is_named_in_every_caption(self):
         text = c.caption(c.choose(DAY, "", "crop"), DAY)

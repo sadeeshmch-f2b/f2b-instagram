@@ -1,4 +1,4 @@
-# Three picture posts a day to @f2bconnect, morning, midday and evening (IST), and a Reel on Saturday. Runs by itself only when the repository
+# Three picture posts a day to @f2bconnect, morning, midday and evening (IST). Runs by itself only when the repository
 # variable INSTAGRAM_LIVE is "yes". See README.md.
 name: instagram
 

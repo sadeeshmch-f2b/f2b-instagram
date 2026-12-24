@@ -1,6 +1,6 @@
 # Daily Instagram posts for @f2bconnect
 
-A GitHub Actions job (`.github/workflows/instagram.yml`) makes three picture posts every day, and a Reel on Saturday. Up to 3 January 2027 (`PROMOTE_UNTIL`) the
+A GitHub Actions job (`.github/workflows/instagram.yml`) makes three picture posts every day. Reels are switched off. Up to 3 January 2027 (`PROMOTE_UNTIL`) the
 pictures are a product, a rental and a buyer's need every day; after that:
 
 | from (IST) | Mon | Tue | Wed | Thu | Fri | Sat | Sun |
@@ -8,7 +8,6 @@ pictures are a product, a rental and a buyer's need every day; after that:
 | 7:00 | crop care | cattle care | crop care | news | crop care | news | cattle care |
 | 12:00 | product | rental | product | rental | product | buyer's need | rental |
 | 17:00 | news | app feature | buyer's need | cattle care | app feature | product | app feature |
-| 19:00 | | | | | | video (Reel) | |
 
 If a picture's topic has nothing suitable, a crop or cattle care tip is posted instead. A listing, news
 item or video is not repeated while it is among the latest 100 posts; tips and app features come round
